@@ -2,6 +2,12 @@
 
 > Partes geradas/complementadas com IA, revisadas por [Seu Nome]
 
+## Ferramentas utilizadas
+
+- **Claude Code** (Anthropic) — utilizado como assistente de desenvolvimento para auxiliar na estruturação dos blocos do Transformer, revisão da lógica matemática e organização do código. Todo o conteúdo foi revisado e validado pelo aluno.
+
+> *"A IA foi usada como ferramenta de apoio, não como substituta do entendimento."*
+
 ## Objetivo
 
 Construir a arquitetura completa **Encoder-Decoder** de um Transformer e realizar
