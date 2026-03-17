@@ -206,3 +206,119 @@ class DecoderBlock(nn.Module):
         y3 = self.add_norm3(y2, ffn_output)    # Add & Norm
 
         return y3
+
+
+# =============================================================================
+# TAREFA 4 — Transformer Completo + Inferência Auto-regressiva
+# =============================================================================
+
+class Transformer(nn.Module):
+    """
+    Arquitetura Encoder-Decoder completa.
+
+    Fluxo de inferência:
+        1. encoder_input  → Embedding → EncoderBlock → Z (memória)
+        2. decoder_input  → Embedding → DecoderBlock(y, Z) → logits
+        3. logits → Softmax → próximo token
+    """
+
+    def __init__(self, vocab_size, d_model, d_ff):
+        super().__init__()
+        # Embeddings convertem índices de tokens em vetores densos
+        self.encoder_embedding = nn.Embedding(vocab_size, d_model)
+        self.decoder_embedding = nn.Embedding(vocab_size, d_model)
+
+        self.encoder = EncoderBlock(d_model, d_ff)
+        self.decoder = DecoderBlock(d_model, d_ff)
+
+        # Camada de projeção final: d_model → vocab_size
+        self.output_projection = nn.Linear(d_model, vocab_size)
+
+    def encode(self, src):
+        """Passa a sequência de entrada pelo Encoder e retorna a memória Z."""
+        x = self.encoder_embedding(src)   # (batch, seq_x, d_model)
+        Z = self.encoder(x)               # (batch, seq_x, d_model)
+        return Z
+
+    def decode(self, tgt, Z):
+        """Passa a sequência alvo pelo Decoder usando a memória Z."""
+        y = self.decoder_embedding(tgt)   # (batch, seq_y, d_model)
+        y = self.decoder(y, Z)            # (batch, seq_y, d_model)
+        logits = self.output_projection(y)  # (batch, seq_y, vocab_size)
+        return logits
+
+
+def run_inference():
+    """
+    Prova final: inferência auto-regressiva fim-a-fim.
+
+    Vocabulário de brinquedo (toy sequence):
+        "Thinking Machines" → sequência de entrada do Encoder
+        O Decoder começa com <START> e gera tokens até <EOS>.
+    """
+
+    # --- Hiperparâmetros ---
+    vocab_size = 10   # vocabulário pequeno para teste
+    d_model    = 32   # dimensão dos embeddings
+    d_ff       = 64   # dimensão interna do FFN
+    max_len    = 10   # segurança: máximo de tokens gerados
+
+    # --- Índices especiais do vocabulário ---
+    START_TOKEN = 1
+    EOS_TOKEN   = 2
+
+    # --- Tokens fictícios para "Thinking Machines" ---
+    # Em um modelo real, passaríamos pelo tokenizador. Aqui usamos índices fixos.
+    thinking_machines_tokens = [3, 4]   # "Thinking" = 3, "Machines" = 4
+
+    # --- Instancia o modelo ---
+    model = Transformer(vocab_size=vocab_size, d_model=d_model, d_ff=d_ff)
+    model.eval()  # modo inferência (desativa dropout, etc.)
+
+    print("=" * 50)
+    print("  Transformer — Inferência Auto-regressiva")
+    print("=" * 50)
+    print(f"  Entrada (Encoder): tokens {thinking_machines_tokens}  → 'Thinking Machines'")
+    print(f"  Decoder inicia com: <START> (token {START_TOKEN})")
+    print("-" * 50)
+
+    with torch.no_grad():
+        # --- Passo 1: Encoder processa a entrada e gera a memória Z ---
+        encoder_input = torch.tensor([thinking_machines_tokens])  # (1, 2)
+        Z = model.encode(encoder_input)                           # (1, 2, d_model)
+
+        # --- Passo 2: Loop auto-regressivo ---
+        # O Decoder começa apenas com o token <START>
+        generated = [START_TOKEN]
+
+        step = 1
+        while True:
+            decoder_input = torch.tensor([generated])             # (1, seq_atual)
+
+            # Forward pass do Decoder
+            logits = model.decode(decoder_input, Z)               # (1, seq_atual, vocab_size)
+
+            # Pega as probabilidades apenas da ÚLTIMA posição (próximo token)
+            probs      = F.softmax(logits[0, -1, :], dim=-1)      # (vocab_size,)
+            next_token = torch.argmax(probs).item()               # token mais provável
+
+            print(f"  Iteração {step}: probs={probs.numpy().round(3)}  →  token gerado: {next_token}")
+
+            generated.append(next_token)
+            step += 1
+
+            # Para quando gerar <EOS> ou atingir o limite de segurança
+            if next_token == EOS_TOKEN or step > max_len:
+                break
+
+        print("-" * 50)
+        print(f"  Sequência gerada: {generated}")
+        if generated[-1] == EOS_TOKEN:
+            print("  Inferência encerrada com <EOS>.")
+        else:
+            print("  Inferência encerrada pelo limite máximo de tokens.")
+        print("=" * 50)
+
+
+if __name__ == "__main__":
+    run_inference()
