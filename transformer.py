@@ -75,3 +75,51 @@ class AddAndNorm(nn.Module):
 
     def forward(self, x, sublayer_output):
         return self.norm(x + sublayer_output)
+
+
+# =============================================================================
+# TAREFA 2 — Encoder Block
+# =============================================================================
+
+class EncoderBlock(nn.Module):
+    """
+    Um bloco do Encoder do Transformer.
+
+    Fluxo:
+        X  →  Self-Attention(Q=X, K=X, V=X)  →  Add&Norm
+           →  FFN                              →  Add&Norm
+           →  Z  (memória rica em contexto)
+
+    O Encoder usa atenção bidirecional — cada token enxerga todos os outros
+    da sequência, sem restrição de máscara.
+
+    Vários blocos podem ser empilhados em sequência, onde a saída Z de um
+    bloco alimenta a entrada do próximo.
+    """
+
+    def __init__(self, d_model, d_ff):
+        super().__init__()
+        # Projeções lineares para gerar Q, K, V a partir de X
+        self.W_q = nn.Linear(d_model, d_model)
+        self.W_k = nn.Linear(d_model, d_model)
+        self.W_v = nn.Linear(d_model, d_model)
+
+        self.ffn        = FeedForwardNetwork(d_model, d_ff)
+        self.add_norm1  = AddAndNorm(d_model)
+        self.add_norm2  = AddAndNorm(d_model)
+
+    def forward(self, x):
+        # --- Sub-camada 1: Self-Attention ---
+        # Q, K e V são gerados a partir da mesma entrada X
+        Q = self.W_q(x)
+        K = self.W_k(x)
+        V = self.W_v(x)
+
+        attn_output, _ = scaled_dot_product_attention(Q, K, V, mask=None)
+        x = self.add_norm1(x, attn_output)   # Add & Norm
+
+        # --- Sub-camada 2: FFN ---
+        ffn_output = self.ffn(x)
+        x = self.add_norm2(x, ffn_output)    # Add & Norm
+
+        return x  # matriz Z — memória do Encoder
